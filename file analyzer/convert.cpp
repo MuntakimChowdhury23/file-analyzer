@@ -2,6 +2,7 @@
 #include "log.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 #include <regex>
@@ -14,13 +15,46 @@ static std::string makeStamp(int year, int month, int day, int hour, int min, in
     return buf;
 }
 
+// True when the keyword at text[pos] is negated, e.g. "0 errors", "no errors",
+// "errors: 0" or "failures=0", so it should not set the level.
+static bool negated(const std::string &text, size_t pos, size_t len) {
+    auto isWord = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; };
+
+    size_t end = pos;
+    while (end > 0 && text[end - 1] == ' ')
+        end--;
+    size_t start = end;
+    while (start > 0 && isWord(text[start - 1]))
+        start--;
+    std::string before = text.substr(start, end - start);
+    if (before == "0" || before == "NO" || before == "ZERO" || before == "WITHOUT")
+        return true;
+
+    size_t after = pos + len;
+    while (after < text.size() && std::isalpha(static_cast<unsigned char>(text[after])))
+        after++;
+    while (after < text.size() && (text[after] == ' ' || text[after] == ':' || text[after] == '='))
+        after++;
+    return after < text.size() && text[after] == '0' &&
+           (after + 1 == text.size() || !std::isdigit(static_cast<unsigned char>(text[after + 1])));
+}
+
+static bool hasWord(const std::string &text, const char *word) {
+    size_t len = std::char_traits<char>::length(word);
+    for (size_t pos = text.find(word); pos != std::string::npos; pos = text.find(word, pos + 1)) {
+        if (!negated(text, pos, len))
+            return true;
+    }
+    return false;
+}
+
 static std::string guessLevel(const std::string &msg) {
     std::string text = upper(msg);
     for (const char *word : {"ERROR", "FAIL", "CRITICAL", "FATAL", "PANIC"}) {
-        if (text.find(word) != std::string::npos)
+        if (hasWord(text, word))
             return "ERROR";
     }
-    if (text.find("WARN") != std::string::npos)
+    if (hasWord(text, "WARN"))
         return "WARNING";
     return "INFO";
 }
@@ -52,14 +86,15 @@ static bool matchStart(const std::string &line, const std::regex &format,
 
 static bool fromStandard(const std::string &line, Entry &e) {
     static const std::regex format(
-        "^\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(\\d\\d:\\d\\d:\\d\\d)\\s+(ERROR|WARNING|INFO)(?!\\S)\\s*");
+        "^\\s*(\\d{4}-\\d\\d-\\d\\d)\\s+(\\d\\d:\\d\\d:\\d\\d)\\s+(ERROR|WARNING|INFO)(?!\\S)\\s*",
+        std::regex::icase);
     std::smatch m;
     std::string rest;
     if (!matchStart(line, format, m, rest))
         return false;
 
     e.stamp = m[1].str() + " " + m[2].str();
-    e.level = m[3];
+    e.level = upper(m[3].str());
     e.msg = rest;
     return true;
 }
@@ -142,11 +177,11 @@ static std::vector<std::string> splitCsv(const std::string &line) {
 }
 
 static std::string windowsLevel(const std::string &name) {
-    if (name == "Error" || name == "Critical")
+    if (name == "Error" || name == "Critical" || name == "Audit Failure")
         return "ERROR";
     if (name == "Warning")
         return "WARNING";
-    if (name == "Information" || name == "Verbose")
+    if (name == "Information" || name == "Verbose" || name == "Audit Success")
         return "INFO";
     return "";
 }

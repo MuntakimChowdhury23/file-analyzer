@@ -10,14 +10,18 @@ static void usage() {
               << "  -from <YYYY-MM-DD>\n"
               << "  -to <YYYY-MM-DD>\n"
               << "  -top <number>\n"
-              << "  -save <report file>\n";
+              << "  -save <report file>\n"
+              << "  --  (everything after is a file name)\n";
 }
 
 static bool readArgs(int argc, char *argv[], std::vector<std::string> &files, Options &opt) {
+    bool onlyFiles = false;
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
 
-        if (arg.empty() || arg[0] != '-') {
+        if (!onlyFiles && arg == "--") {
+            onlyFiles = true;
+        } else if (onlyFiles || arg.empty() || arg[0] != '-') {
             files.push_back(arg);
         } else {
             if (i + 1 >= argc || !setOption(opt, arg, argv[i + 1]))
