@@ -1,8 +1,0 @@
-file converter from windows, mac, Linux to correct format the app takes.
-
-bugs that need fixing: 
--Guessed Linux levels: a message like "0 errors" still counts as an error.
--Dates: February 30 is accepted, and a start date after the end date just shows no matching entries.
--Files: listing the same log twice counts it twice, and -save overwrites an existing file without asking (it won't overwrite a log you're analyzing).
--Unsupported input: lowercase levels in the standard format, Windows Security "Audit" entries and UTF-16 files aren't read.
--Testing: I tested only on Linux with sample files, so try it on your own system with a real log.
